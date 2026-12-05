@@ -52,12 +52,15 @@ docker build -f docker/cuda/Dockerfile --build-arg CUDA_ARCH_BIN=8.9 -t opencv_a
 ros2 launch opencv_apps dnn_object_detection.launch.xml image:=/camera/image_raw use_cuda:=true cuda_image:=opencv_apps:cuda
 ```
 
-ROS 1 (ROS One on Ubuntu 24.04) runs the node in the image of ROS One (`docker/cuda-one`), with the master and
-`ROS_MASTER_URI` of the host:
+ROS 1 (ROS One on Ubuntu 24.04) runs the node in the image of ROS One (`docker/cuda-one`, or
+`docker/opencv5-cuda-one` of OpenCV 5), with the master and `ROS_MASTER_URI` of the host:
 
 ```bash
 # OpenCV 4.12 with CUDA 12.8 and ROS One (ghcr.io/ros-perception/opencv_apps:cuda-one, the default of cuda_image)
 roslaunch opencv_apps dnn_object_detection.launch image:=/camera/color/image_raw use_cuda:=true
+# OpenCV 5.1 with CUDA 12.8 and ROS One (ghcr.io/ros-perception/opencv_apps:opencv5-cuda-one, the default of
+# cuda_image of dnn_inpainting.launch, as LaMa needs OpenCV 5)
+roslaunch opencv_apps dnn_inpainting.launch image:=/camera/color/image_raw use_cuda:=true
 # or build the image (about an hour), in opencv_apps
 docker build -f docker/cuda-one/Dockerfile --build-arg CUDA_ARCH_BIN=8.9 -t opencv_apps:cuda-one .
 roslaunch opencv_apps dnn_object_detection.launch image:=/camera/color/image_raw use_cuda:=true cuda_image:=opencv_apps:cuda-one

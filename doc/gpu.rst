@@ -16,6 +16,8 @@ driver and the NVIDIA Container Toolkit.
      cuda_image:=ghcr.io/ros-perception/opencv_apps:opencv5-cuda
    # ROS 1 (ROS One on Ubuntu 24.04): OpenCV 4.12 with CUDA 12.8 (the default of cuda_image of ROS 1)
    roslaunch opencv_apps dnn_object_detection.launch image:=/camera/image_raw use_cuda:=true
+   # ROS 1: OpenCV 5.1 with CUDA 12.8 (the default of cuda_image of dnn_inpainting.launch, as LaMa needs OpenCV 5)
+   roslaunch opencv_apps dnn_inpainting.launch image:=/camera/image_raw use_cuda:=true
 
 .. list-table::
    :header-rows: 1
@@ -36,6 +38,10 @@ driver and the NVIDIA Container Toolkit.
      - 4.12, CUDA 12.8, cuDNN
      - ROS One (ROS 1)
      - ``docker/cuda-one/Dockerfile``
+   * - ``ghcr.io/ros-perception/opencv_apps:opencv5-cuda-one`` (default of ``dnn_inpainting.launch``)
+     - 5.1, CUDA 12.8, cuDNN
+     - ROS One (ROS 1)
+     - ``docker/opencv5-cuda-one/Dockerfile``
 
 The images can also be built in opencv_apps, e.g. ``docker build -f docker/cuda/Dockerfile --build-arg
 CUDA_ARCH_BIN=8.9 -t opencv_apps:cuda .`` (``CUDA_ARCH_BIN`` of your GPU, about an hour), and given by
