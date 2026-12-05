@@ -218,6 +218,18 @@ jobs:
           EOF
           docker build -t opencv_apps:ros1-ci /ws
         shell: bash
+      - name: Run a node by run_in_docker with ROS_HOME and ROS_LOG_DIR on the mounts of run_in_docker
+        run: |
+          set -x
+          export OPENCV_APPS_DOCKER_GPUS=
+          # ~/.ros and /tmp are mounted by run_in_docker, and ROS_HOME and ROS_LOG_DIR on them (or on each other) must
+          # not be mounted again ("Duplicate mount point" of docker); without a master the node waits until timeout (124)
+          for environment in "ROS_HOME=$HOME/.ros/" "ROS_LOG_DIR=/tmp/ros_log" "ROS_HOME=$HOME/ros_home ROS_LOG_DIR=$HOME/ros_home/"; do
+            rc=0
+            env $environment timeout 20 /ws/install/share/opencv_apps/scripts/run_in_docker opencv_apps:ros1-ci dnn_object_detection || rc=$?
+            test $rc -eq 124
+          done
+        shell: bash
       - name: Run dnn_object_detection with use_cuda:=true
         run: |
           source /ws/install/setup.bash
