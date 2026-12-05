@@ -37,11 +37,22 @@ for name in ROS_DOMAIN_ID ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE ROS_S
   [ -n "${!name}" ] && environment+=(-e "$name=${!name}")
 done
 mkdir -p "$HOME/.ros"
-# ROS_HOME (the models, and the logs of ROS 1) and ROS_LOG_DIR of ROS 1, when they are not in ~/.ros
+# ROS_HOME (the models, and the logs of ROS 1) and ROS_LOG_DIR of ROS 1, mounted unless they are in ~/.ros or /tmp
+# (mounted below) or in each other, as docker refuses a mount point twice ("Duplicate mount point")
+mounts=("$(realpath -m "$HOME/.ros")" /tmp)
 for name in ROS_HOME ROS_LOG_DIR; do
   if [ -n "${!name}" ]; then
     mkdir -p "${!name}"
-    environment+=(-e "$name=${!name}" -v "${!name}:${!name}")
+    environment+=(-e "$name=${!name}")
+    path=$(realpath -m "${!name}")
+    mounted=
+    for mount in "${mounts[@]}"; do
+      case "$path/" in "$mount"/*) mounted=1 ;; esac
+    done
+    if [ -z "$mounted" ]; then
+      environment+=(-v "$path:$path")
+      mounts+=("$path")
+    fi
   fi
 done
 # the X server of the host for debug_view (/tmp/.X11-unix is in /tmp)
