@@ -167,6 +167,77 @@ jobs:
           catkin build --no-status -sv ${{ matrix.CATKIN_OPTIONS }} --cmake-args -DCATKIN_ENABLE_TESTING=OFF -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON ${{ matrix.CMAKE_OPTIONS }}
         shell: bash
 
+  # use_cuda:=true of the launch files of the dnn nodes of ROS 1 (ROS One, noble): the node runs in a docker image of
+  # opencv_apps of ROS One (scripts/run_in_docker), here an image of the opencv_apps built on the runner, without the
+  # GPUs and CUDA of the runner (OPENCV_APPS_DOCKER_GPUS=), and the nodes on the runner receive its results
+  ros1-use-cuda:
+    runs-on: ubuntu-24.04
+    env:
+      DEBIAN_FRONTEND : noninteractive
+    steps:
+      - name: Chcekout Source
+        uses: actions/checkout@v4
+      - name: Setup ROS One
+        run: |
+          set -x
+          sudo curl -sSL https://ros.packages.techfak.net/gpg.key -o /etc/apt/keyrings/ros-one-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ros-one-keyring.gpg] https://ros.packages.techfak.net noble main" | sudo tee /etc/apt/sources.list.d/ros1.list
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y python3-rosdep ros-one-catkin python3-catkin-tools ros-one-rosbash
+          sudo rosdep init
+          echo "yaml https://ros.packages.techfak.net/ros-one.yaml ubuntu" | sudo tee /etc/ros/rosdep/sources.list.d/1-ros-one.list
+          rosdep update
+          # the workspace at /ws, the same path as in the image
+          sudo mkdir -p /ws/src
+          sudo chown -R $(id -u):$(id -g) /ws
+          ln -s $GITHUB_WORKSPACE /ws/src/opencv_apps
+          source /opt/ros/one/setup.bash
+          rosdep install -qq -r -y --from-paths /ws/src --ignore-src || echo "OK"
+        shell: bash
+      - name: Compile Packages
+        run: |
+          source /opt/ros/one/setup.bash
+          set -x
+          cd /ws
+          catkin config --install --install-space /ws/install --extend /opt/ros/one
+          catkin build --no-status opencv_apps --cmake-args -DCATKIN_ENABLE_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+        shell: bash
+      - name: Build the image of the opencv_apps of the runner
+        run: |
+          set -x
+          cat > /ws/Dockerfile <<'EOF'
+          FROM ubuntu:noble
+          ENV DEBIAN_FRONTEND=noninteractive
+          # the runtime dependencies of opencv_apps
+          RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+              && curl -sSL https://ros.packages.techfak.net/gpg.key -o /etc/apt/keyrings/ros-one-keyring.gpg \
+              && echo "deb [signed-by=/etc/apt/keyrings/ros-one-keyring.gpg] https://ros.packages.techfak.net noble main" > /etc/apt/sources.list.d/ros1.list \
+              && apt-get update && apt-get install -y --no-install-recommends ros-one-opencv-apps \
+              && rm -rf /var/lib/apt/lists/*
+          COPY install /ws/install
+          EOF
+          docker build -t opencv_apps:ros1-ci /ws
+        shell: bash
+      - name: Run dnn_object_detection with use_cuda:=true
+        run: |
+          source /ws/install/setup.bash
+          set -x
+          # no GPU on the runner
+          export OPENCV_APPS_DOCKER_GPUS=
+          roscore &
+          sleep 5
+          rosrun image_publisher image_publisher /ws/src/opencv_apps/test/face_detector_withface_test_diamondback.mp4 __name:=camera _publish_rate:=10 &
+          roslaunch opencv_apps dnn_object_detection.launch image:=camera/image_raw debug_view:=false use_cuda:=true cuda_image:=opencv_apps:ros1-ci &
+          # the node runs in the image
+          for i in $(seq 60); do [ -n "$(docker ps -q --filter ancestor=opencv_apps:ros1-ci)" ] && break; sleep 1; done
+          docker ps
+          ps -ef | grep -v grep | grep dnn_object_detection || true
+          test -n "$(docker ps -q --filter ancestor=opencv_apps:ros1-ci)"
+          # and the nodes on the runner receive its results (the model is downloaded at the first run)
+          timeout 600 rostopic echo -n 1 /dnn_object_detection/detections/header
+          rosparam get /dnn_object_detection/backend
+        shell: bash
+
   ros2:
     runs-on: ubuntu-latest
     name: ros2 (${{ matrix.ROS_DISTRO }})
