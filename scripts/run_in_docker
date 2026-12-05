@@ -38,13 +38,15 @@ for name in ROS_DOMAIN_ID ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE ROS_S
 done
 mkdir -p "$HOME/.ros"
 # ROS_HOME (the models, and the logs of ROS 1) and ROS_LOG_DIR of ROS 1, mounted unless they are in ~/.ros or /tmp
-# (mounted below) or in each other, as docker refuses a mount point twice ("Duplicate mount point")
-mounts=("$(realpath -m "$HOME/.ros")" /tmp)
+# (mounted below) or in each other, as docker refuses a mount point twice ("Duplicate mount point"); the paths are
+# compared and mounted as they are given, without resolving the symlinks, so that the path of the variable is in the
+# container even when it is a symlink of the host (docker mounts the target of the symlink there)
+mounts=("$(realpath -m -s "$HOME/.ros")" /tmp)
 for name in ROS_HOME ROS_LOG_DIR; do
   if [ -n "${!name}" ]; then
     mkdir -p "${!name}"
     environment+=(-e "$name=${!name}")
-    path=$(realpath -m "${!name}")
+    path=$(realpath -m -s "${!name}")
     mounted=
     for mount in "${mounts[@]}"; do
       case "$path/" in "$mount"/*) mounted=1 ;; esac
