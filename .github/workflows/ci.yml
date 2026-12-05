@@ -236,6 +236,11 @@ jobs:
           set -x
           # no GPU on the runner
           export OPENCV_APPS_DOCKER_GPUS=
+          # ROS_HOME (where the node saves the models) by a symlink out of ~/.ros and /tmp, whose path must be the same
+          # in the container
+          mkdir -p $HOME/ros_home_real
+          ln -sfn $HOME/ros_home_real $HOME/ros_home_link
+          export ROS_HOME=$HOME/ros_home_link
           roscore &
           sleep 5
           rosrun image_publisher image_publisher /ws/src/opencv_apps/test/face_detector_withface_test_diamondback.mp4 __name:=camera _publish_rate:=10 &
@@ -248,6 +253,9 @@ jobs:
           # and the nodes on the runner receive its results (the model is downloaded at the first run)
           timeout 600 rostopic echo -n 1 /dnn_object_detection/detections/header
           rosparam get /dnn_object_detection/backend
+          # the model is saved in ROS_HOME of the host
+          ls -lR $HOME/ros_home_real || true
+          test -n "$(find $HOME/ros_home_real/opencv_apps -name "*.onnx")"
         shell: bash
 
   ros2:
