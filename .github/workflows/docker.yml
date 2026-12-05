@@ -1,7 +1,8 @@
-# Build the docker images of OpenCV with CUDA and opencv_apps (docker/cuda, docker/opencv5-cuda of ROS 2, docker/cuda-one
-# of ROS 1), for use_cuda:=true of the launch files of the dnn nodes, and publish them on the GitHub Container Registry
-# as ghcr.io/<owner>/opencv_apps:cuda, :opencv5-cuda and :cuda-one (and :cuda-<commit>, ...) on the push to indigo.
-# The layers of OpenCV are cached in the registry (:cuda-cache, :opencv5-cuda-cache, :cuda-one-cache), so a push
+# Build the docker images of OpenCV with CUDA and opencv_apps (docker/cuda, docker/opencv5-cuda of ROS 2, docker/cuda-one,
+# docker/opencv5-cuda-one of ROS 1), for use_cuda:=true of the launch files of the dnn nodes, and publish them on the
+# GitHub Container Registry as ghcr.io/<owner>/opencv_apps:cuda, :opencv5-cuda, :cuda-one and :opencv5-cuda-one (and
+# :cuda-<commit>, ...) on the push to indigo. The layers of OpenCV are cached in the registry (:cuda-cache,
+# :opencv5-cuda-cache, :cuda-one-cache, :opencv5-cuda-one-cache), so a push
 # rebuilds only opencv_apps; the first build of OpenCV with CUDA takes hours on the runner.
 name: docker
 
@@ -32,6 +33,8 @@ jobs:
             dockerfile: docker/opencv5-cuda/Dockerfile
           - tag: cuda-one
             dockerfile: docker/cuda-one/Dockerfile
+          - tag: opencv5-cuda-one
+            dockerfile: docker/opencv5-cuda-one/Dockerfile
     steps:
       - name: Free the disk of the runner for the images of CUDA
         run: |
