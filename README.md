@@ -92,6 +92,15 @@ docker run --rm -it --runtime nvidia --net=host --ipc=host --user $(id -u):$(id 
 docker build -f docker/jetson/Dockerfile -t opencv_apps:jetson-jazzy .
 ```
 
+For ROS One (ROS 1), `jetson-jammy-ros1` (JetPack 6.2) and `jetson-noble-ros1` (JetPack 7.2), the target `ros1` of the
+Dockerfile, run the nodes of ROS One with the ROS master of the host (`-e ROS_MASTER_URI`):
+
+```bash
+docker run --rm -it --runtime nvidia --net=host --user $(id -u):$(id -g) -e ROS_MASTER_URI \
+  ghcr.io/ros-perception/opencv_apps:jetson-jammy-ros1 \
+  roslaunch opencv_apps dnn_object_detection.launch image:=/camera/color/image_raw
+```
+
 **2. On the host, without CUDA**: the binary packages (e.g. `ros-jazzy-opencv-apps`) are linked with the OpenCV of
 Ubuntu (with opencv_contrib, on the CPU), and run on JetPack as they are, with the OpenCV of JetPack installed. To build
 opencv_apps from the source (e.g. for humble before its release), replace the OpenCV of JetPack by the OpenCV of

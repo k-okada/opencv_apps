@@ -313,6 +313,12 @@ jobs:
           - TAG: jetson-jazzy
             ROS_DISTRO: jazzy
             BUILD_ARGS: ""
+          - TAG: jetson-jammy-ros1  # ROS One, the target ros1
+            ROS_DISTRO: one
+            BUILD_ARGS: --target ros1 --build-arg BASE_IMAGE=nvcr.io/nvidia/l4t-jetpack:r36.4.0 --build-arg CUDA_ARCH_BIN=8.7
+          - TAG: jetson-noble-ros1
+            ROS_DISTRO: one
+            BUILD_ARGS: --target ros1
     steps:
       - name: Free the disk of the runner for the images of CUDA
         run: |
@@ -326,8 +332,9 @@ jobs:
         run: |
           set -x
           docker run --rm opencv_apps:${{ matrix.TAG }} bash -c \
-            'ros2 pkg executables opencv_apps | grep rgbd_odometry && ldd /opt/opencv/lib/libopencv_dnn.so | grep cudnn'
+            'ls /ws/install/opencv_apps/lib/opencv_apps/rgbd_odometry /ws/install/lib/opencv_apps/rgbd_odometry 2>/dev/null | grep rgbd_odometry && ldd /opt/opencv/lib/libopencv_dnn.so | grep cudnn'
       - name: Run rgbd_odometry in the image
+        if: matrix.ROS_DISTRO != 'one'
         run: |
           set -x
           user="--net=host --ipc=host --user $(id -u):$(id -g)"
@@ -344,6 +351,24 @@ jobs:
           docker logs camera 2>&1 | tail -5
           docker logs node 2>&1 | tail -5
           grep 'child_frame_id: camera_rgb_optical_frame' odom.txt
+      - name: Run rgbd_odometry in the image (ROS One)
+        if: matrix.ROS_DISTRO == 'one'
+        run: |
+          set -x
+          # the ROS master, the node, the images of test/publish_rgbd.py (python3-opencv) and rostopic in the image
+          user="--net=host --user $(id -u):$(id -g)"
+          docker run -d --name master $user opencv_apps:${{ matrix.TAG }} roscore
+          sleep 5
+          docker run -d --name node $user opencv_apps:${{ matrix.TAG }} roslaunch opencv_apps rgbd_odometry.launch \
+            image:=/image depth:=/depth camera_info:=/camera_info
+          docker run -d --name camera --net=host -v $PWD:/src:ro opencv_apps:${{ matrix.TAG }} bash -c \
+            "apt-get update -qq && apt-get install -y -qq python3-opencv > /dev/null && \
+              exec setpriv --reuid=$(id -u) --regid=$(id -g) --clear-groups env HOME=/tmp \
+              python3 /src/test/publish_rgbd.py /src/test/rgbd_xyz.mp4 /src/test/rgbd_xyz_depth.npz --rate 5 --rewind"
+          docker run --rm $user opencv_apps:${{ matrix.TAG }} timeout 300 rostopic echo -n 1 /rgbd_odometry/odom | tee odom.txt
+          docker logs camera 2>&1 | tail -5
+          docker logs node 2>&1 | tail -5
+          grep 'child_frame_id: "camera_rgb_optical_frame"' odom.txt
 
   # build only (no test) with OpenCV 5 and opencv_contrib, built in docker/opencv5 (lyrical, CPU only) with cv_bridge
   # of vision_opencv#572; the image is cached by GitHub Actions, and rebuilt (about an hour) when it changes
