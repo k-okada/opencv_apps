@@ -12,8 +12,13 @@
 #     ros2 launch opencv_apps dnn_object_detection.launch.xml image:=/camera/camera/color/image_raw
 # JetPack 7.2 uses the CUDA images of NGC (the same driver of Orin and Thor since JetPack 7.2), JetPack 6 the image of
 # JetPack (l4t-jetpack, with CUDA and cuDNN of JetPack 6).
+# The target ros1 is ROS One (ROS 1) instead of ROS 2, as that of docker/cuda/Dockerfile, e.g. for use_cuda:=true of the
+# ROS 1 launch files:
+#   docker build -f docker/jetson/Dockerfile --target ros1 -t opencv_apps:jetson-noble-ros1 .
+#   docker build -f docker/jetson/Dockerfile --target ros1 --build-arg BASE_IMAGE=nvcr.io/nvidia/l4t-jetpack:r36.4.0 \
+#     --build-arg CUDA_ARCH_BIN=8.7 -t opencv_apps:jetson-jammy-ros1 .
 ARG BASE_IMAGE=nvcr.io/nvidia/cuda:13.2.1-cudnn-devel-ubuntu24.04
-FROM ${BASE_IMAGE}
+FROM ${BASE_IMAGE} AS opencv
 
 ENV DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC LANG=C.UTF-8
 
@@ -43,6 +48,36 @@ RUN git clone --depth 1 -b ${OPENCV_VERSION} https://github.com/opencv/opencv.gi
     && rm -rf /src/opencv /src/opencv_contrib
 ENV LD_LIBRARY_PATH=/opt/opencv/lib:${LD_LIBRARY_PATH}
 
+# ROS One (https://ros.packages.techfak.net) of the Ubuntu of BASE_IMAGE, the dependencies of opencv_apps of ROS 1 but
+# cv_bridge, and cv_bridge (vision_opencv of noetic, as ROS One) and opencv_apps built with the OpenCV above by catkin in
+# the install space /ws/install
+FROM opencv AS ros1
+RUN mkdir -p /etc/apt/keyrings && curl -sSL https://ros.packages.techfak.net/gpg.key -o /etc/apt/keyrings/ros-one-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ros-one-keyring.gpg] https://ros.packages.techfak.net $(lsb_release -cs) main" > /etc/apt/sources.list.d/ros1.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      ros-one-ros-base ros-one-catkin python3-catkin-tools \
+      ros-one-dynamic-reconfigure ros-one-image-transport ros-one-nodelet ros-one-class-loader \
+      ros-one-message-generation ros-one-message-runtime ros-one-geometry-msgs ros-one-nav-msgs ros-one-sensor-msgs \
+      ros-one-std-msgs ros-one-std-srvs ros-one-tf2-ros ros-one-vision-msgs ros-one-visualization-msgs \
+    && rm -rf /var/lib/apt/lists/*
+ARG ROS1_VISION_OPENCV_VERSION=noetic
+RUN mkdir -p /ws/src && git clone --depth 1 -b ${ROS1_VISION_OPENCV_VERSION} https://github.com/ros-perception/vision_opencv.git /ws/src/vision_opencv \
+    && touch /ws/src/vision_opencv/image_geometry/CATKIN_IGNORE /ws/src/vision_opencv/vision_opencv/CATKIN_IGNORE \
+    && . /opt/ros/one/setup.sh && cd /ws \
+    && catkin config --install --install-space /ws/install --extend /opt/ros/one \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release -DCATKIN_ENABLE_TESTING=OFF -DOpenCV_DIR=/opt/opencv/lib/cmake/opencv4 \
+    && catkin build --no-status cv_bridge
+COPY . /ws/src/opencv_apps
+RUN . /opt/ros/one/setup.sh && cd /ws && catkin build --no-status opencv_apps && rm -rf /ws/build /ws/logs
+# the commands of docker run (e.g. roslaunch) with ROS One and opencv_apps, and the logs of ROS of any user
+RUN printf '#!/bin/bash\nset -e\nsource /ws/install/setup.bash --\nmkdir -p "$ROS_HOME" 2>/dev/null || true\nexec "$@"\n' \
+      > /ros_entrypoint.sh && chmod +x /ros_entrypoint.sh
+ENV ROS_HOME=/tmp/.ros
+ENTRYPOINT ["/ros_entrypoint.sh"]
+CMD ["bash"]
+WORKDIR /ws
+
+FROM opencv AS ros2
 # ROS 2, the dependencies of opencv_apps but cv_bridge, and those of the example of SLAM of the odometry
 # (launch/laser_odometry_slam.launch.xml)
 ARG ROS_DISTRO=jazzy
